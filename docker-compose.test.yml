@@ -1,0 +1,70 @@
+volumes:
+  etc_wireguard_test:
+
+services:
+  wg-easy-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wg-easy-test
+    networks:
+      wg-test:
+        ipv4_address: 10.42.43.42
+        ipv6_address: fdcc:ad94:bacf:61a4::2a
+    volumes:
+      - etc_wireguard_test:/etc/wireguard
+      - /lib/modules:/lib/modules:ro
+    ports:
+      - "51822:51820/udp"
+      - "51823:51821/tcp"
+    restart: no
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.all.forwarding=1
+      - net.ipv6.conf.default.forwarding=1
+    environment:
+      - DEBUG=Server,WireGuard,Database,CMD,Firewall
+      - PORT=51821
+      - HOST=0.0.0.0
+      - INSECURE=true
+      - INIT_ENABLED=true
+      - INIT_HOST=localhost
+      - INIT_PORT=51822
+      - INIT_USERNAME=test
+      - INIT_PASSWORD=test1234
+
+  # 测试客户端容器 - 用于验证VPN连接
+  wg-test-client:
+    image: alpine:latest
+    container_name: wg-test-client
+    networks:
+      wg-test:
+        ipv4_address: 10.42.43.100
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    volumes:
+      - ./test-scripts:/test-scripts:ro
+      - /lib/modules:/lib/modules:ro
+    command: >
+      sh -c "
+        apk add --no-cache wireguard-tools iptables curl iproute2 tcpdump &&
+        tail -f /dev/null
+      "
+    depends_on:
+      - wg-easy-test
+
+networks:
+  wg-test:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.42.43.0/24
+        - subnet: fdcc:ad94:bacf:61a4::/64
